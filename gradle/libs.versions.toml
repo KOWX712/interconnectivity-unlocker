@@ -1,0 +1,13 @@
+[versions]
+agp = "9.4.1"
+kotlin = "2.4.21"
+xposed-api = "102.0.0"
+xposed-service = "102.0.0"
+
+[libraries]
+libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "xposed-api" }
+libxposed-service = { group = "io.github.libxposed", name = "service", version.ref = "xposed-service" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
