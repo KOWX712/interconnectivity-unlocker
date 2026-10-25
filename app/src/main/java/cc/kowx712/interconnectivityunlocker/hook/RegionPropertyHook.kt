@@ -6,6 +6,7 @@ import io.github.libxposed.api.XposedModule
 class RegionPropertyHook(
     module: XposedModule,
     classLoader: ClassLoader,
+    private val regionValue: String,
 ) : BaseHook(module, classLoader) {
 
     fun install() {
@@ -28,19 +29,12 @@ class RegionPropertyHook(
     private fun spoof(chain: XposedInterface.Chain): Any? {
         val key = chain.args[0] as? String ?: return chain.proceed()
         return when (key) {
-            KEY_BUILD_REGION -> VALUE_CN
-            KEY_MOD_DEVICE -> {
-                val real = chain.proceed()
-                if (real is String) real.replace(GLOBAL_FRAGMENT, "") else real
-            }
+            KEY_BUILD_REGION -> regionValue
             else -> chain.proceed()
         }
     }
 
     companion object {
         private const val KEY_BUILD_REGION = "ro.miui.build.region"
-        private const val KEY_MOD_DEVICE = "ro.product.mod_device"
-        private const val GLOBAL_FRAGMENT = "_global"
-        private const val VALUE_CN = "cn"
     }
 }

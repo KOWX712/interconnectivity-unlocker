@@ -12,6 +12,8 @@ plugins {
 android {
     namespace = "cc.kowx712.interconnectivityunlocker"
 
+    ndkVersion = "30.0.16248370"
+
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -24,6 +26,11 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+            debugSymbolLevel = "none"
+        }
     }
 
     signingConfigs {
@@ -46,8 +53,15 @@ android {
             signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                packageScope = setOf("androidx.**")
             }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "4.1.2"
         }
     }
 

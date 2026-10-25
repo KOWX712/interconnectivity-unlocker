@@ -5,6 +5,7 @@ import io.github.libxposed.api.XposedModule
 class DevRepoHook(
     module: XposedModule,
     classLoader: ClassLoader,
+    private val regionValue: String,
 ) : BaseHook(module, classLoader) {
 
     fun install() {
@@ -17,7 +18,9 @@ class DevRepoHook(
                 Int::class.javaPrimitiveType!!,
             )
             hook(m).intercept { chain ->
-                if (chain.args[1] == regionId) "cn" else chain.proceed()
+                if (chain.args[1] == regionId) {
+                    regionValue
+                } else chain.proceed()
             }
         }
     }
