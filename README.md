@@ -3,7 +3,7 @@
 Removes the region restriction on the Xiaomi Interconnectivity feature.
 
 > [!WARNING]
-> Tested on HyperOS 3 only.
+> Tested on HyperOS 3 and HyperOS 4 only.
 
 ## Requirements
 
