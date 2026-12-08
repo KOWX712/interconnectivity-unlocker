@@ -9,7 +9,10 @@ public:
 
     bool available() override;
 
-    void install() override;
+    bool install() override;
 
-    void onLibraryLoaded(const char *name, void *handle) override;
+    [[nodiscard]] bool isInstalled() const override { return installed_; }
+
+private:
+    bool installed_ = false;
 };

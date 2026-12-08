@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <mutex>
+#include <vector>
 
 using HookFunType = int (*)(void *func, void *replace, void **backup);
 using UnhookFunType = int (*)(void *func);
@@ -20,10 +21,39 @@ struct RegionState {
 
 extern RegionState g_region;
 
+// Matches libc++ ABI v1 std::string (24 bytes, non-trivial destructor so AAPCS64 passes sret in x8).
+struct LibCxxShortString {
+    unsigned char data[24];
+
+    ~LibCxxShortString() = default;
+};
+
+static_assert(sizeof(LibCxxShortString) == 24, "std::string size mismatch");
+
 // RegionType (w0): 1 = cn, 2 = global
 extern "C" uint32_t fakeRegionEnum(void *self);
-// std::string via ARM64 sret pointer in x8
-extern "C" void fakeBuildRegion();
+
+LibCxxShortString fakeBuildRegion(void *self);
+
+struct SegmentRange {
+    uintptr_t start = 0;
+    uintptr_t end = 0;
+};
+
+struct LibraryImage {
+    uintptr_t base = 0;
+    std::vector<SegmentRange> roSegments;
+    std::vector<SegmentRange> execSegments;
+    std::vector<SegmentRange> rwSegments;
+    uintptr_t relroStart = 0;
+    uintptr_t relroEnd = 0;
+
+    [[nodiscard]] bool isInExec(uintptr_t addr) const;
+
+    [[nodiscard]] uintptr_t execEndFor(uintptr_t addr) const;
+};
+
+bool findLibraryImage(const char *namePart, LibraryImage *out);
 
 class RegionHook {
 public:
@@ -36,12 +66,14 @@ public:
 
     virtual bool available() = 0;
 
-    virtual void install() = 0;
+    virtual bool install() = 0;
 
-    virtual void onLibraryLoaded(const char * /*name*/, void * /*handle*/) {}
+    [[nodiscard]] virtual bool isInstalled() const = 0;
 
 protected:
     static bool hookOnce(void *fn, void *replacement, const char *what);
+
+    static bool patchVtableSlot(void **slot, void *replacement, const char *what);
 
     static void logInfo(const char *fmt, ...);
 
@@ -50,5 +82,3 @@ protected:
 private:
     const char *label_;
 };
-
-bool findLibraryBase(const char *namePart, uintptr_t *base, uintptr_t *end, uintptr_t *textStart, uintptr_t *textEnd);

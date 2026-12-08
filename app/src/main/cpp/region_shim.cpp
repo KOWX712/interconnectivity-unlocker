@@ -5,9 +5,10 @@
 
 #include <android/log.h>
 #include <jni.h>
-
+#include <atomic>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #define LOG_TAG "InterconnectivityUnlocker"
@@ -25,15 +26,39 @@ struct NativeAPIEntries {
 
 namespace {
 
+    std::mutex g_hooksMutex;
     std::vector<std::unique_ptr<RegionHook>> g_hooks;
+    std::atomic<bool> g_installed{false};
+
+    void tryInstallHooks(bool warnIfUnmatched) {
+        std::lock_guard<std::mutex> lock(g_hooksMutex);
+        if (g_installed.load(std::memory_order_relaxed)) return;
+
+        for (const auto &hook: g_hooks) {
+            if (hook->available()) {
+                LOGI("native hook strategy: %s", hook->label());
+                if (hook->install()) {
+                    g_installed.store(true, std::memory_order_release);
+                    return;
+                }
+            }
+        }
+
+        if (warnIfUnmatched) {
+            LOGW("native hook: no strategy matched libmicontinuity.so, emit-side build_region remains unpatched");
+        }
+    }
 
     void onLibraryLoaded(const char *name, void *handle) {
-        for (const auto &hook: g_hooks) {
-            hook->onLibraryLoaded(name, handle);
+        (void) handle;
+        bool isTarget = (name != nullptr && strstr(name, "libmicontinuity.so") != nullptr);
+        if (!isTarget) {
+            // Fast path: ignore unrelated libraries once installed or before libmicontinuity is loaded.
+            if (g_installed.load(std::memory_order_acquire)) return;
+            LibraryImage probe{};
+            if (!findLibraryImage("libmicontinuity.so", &probe)) return;
         }
-        for (const auto &hook: g_hooks) {
-            if (hook->available()) hook->install();
-        }
+        tryInstallHooks(isTarget);
     }
 
     void nativeSetTarget(JNIEnv *env, jclass clazz, jstring target) {
@@ -71,7 +96,7 @@ extern "C" jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 }
 
 __attribute__((visibility("default"), used))
-extern "C" NativeOnModuleLoaded native_init(const NativeAPIEntries *entries) {
+extern "C" [[maybe_unused]] NativeOnModuleLoaded native_init(const NativeAPIEntries *entries) {
     if (entries == nullptr || entries->hook_func == nullptr) {
         LOGW("native hook: no hook_func in entries");
         return nullptr;
@@ -80,15 +105,14 @@ extern "C" NativeOnModuleLoaded native_init(const NativeAPIEntries *entries) {
     g_hookFunc = entries->hook_func;
     g_unhookFunc = entries->unhook_func;
 
-    g_hooks.clear();
-    g_hooks.emplace_back(new LegacyRegionHook());
-    g_hooks.emplace_back(new VtableRegionHook());
-
-    for (const auto &hook: g_hooks) {
-        if (hook->available()) {
-            LOGI("native hook strategy: %s", hook->label());
-            hook->install();
-        }
+    {
+        std::lock_guard<std::mutex> lock(g_hooksMutex);
+        g_installed.store(false, std::memory_order_relaxed);
+        g_hooks.clear();
+        g_hooks.emplace_back(new LegacyRegionHook());
+        g_hooks.emplace_back(new VtableRegionHook());
     }
+
+    tryInstallHooks(false);
     return onLibraryLoaded;
 }

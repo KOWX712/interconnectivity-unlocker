@@ -13,7 +13,7 @@ class NativeRegionShim(
         try {
             System.loadLibrary(LIB_NAME)
             log(Log.INFO, "native shim loaded")
-            runCatching { nativeSetTarget(wireTarget) }
+            nativeSetTarget(wireTarget)
             Log.i(TAG, "wire region target -> $wireTarget")
         } catch (t: Throwable) {
             log(Log.WARN, "native shim load failed, emit-side region stays unpatched", t)

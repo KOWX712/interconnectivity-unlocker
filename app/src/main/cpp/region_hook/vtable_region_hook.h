@@ -2,16 +2,36 @@
 
 #include "region_hook.h"
 
-// HyperOS 4 strategy: Xiaomi internalized its symbols (only JNI exports remain in .dynsym).
-// The vtable of each region provider still contains the address of every hidden getter.
-// Resolving the vtable slot at runtime gives the real function address for the inline hook.
+#include <mutex>
+#include <vector>
+
+// HyperOS 4 strategy: Xiaomi internalized its C++ symbols (only JNI exports remain in .dynsym),
+// but RTTI and __PRETTY_FUNCTION__ log strings remain intact. We locate the primary vtables of
+// DeviceModuleImpl, DeviceInfoImpl, and MiDeviceBase dynamically via RTTI, identify each
+// GetBuildRegion() slot without hardcoded RVAs or slot indices, and patch the vtable entries.
 class VtableRegionHook : public RegionHook {
 public:
     VtableRegionHook() : RegionHook("os4-vtable") {}
 
     bool available() override;
 
-    void install() override;
+    bool install() override;
 
-    void onLibraryLoaded(const char *name, void *handle) override;
+    bool isInstalled() const override { return installed_; }
+
+private:
+    struct ResolvedTarget {
+        void **slotPtr = nullptr;
+        void *origFn = nullptr;
+        bool safeToInlineHook = false;
+        const char *label = nullptr;
+    };
+
+    bool ensureResolvedLocked();
+
+    mutable std::mutex mutex_;
+    uintptr_t resolvedBase_ = 0;
+    bool resolvedOk_ = false;
+    bool installed_ = false;
+    std::vector<ResolvedTarget> targets_;
 };
